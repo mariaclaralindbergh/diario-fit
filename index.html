@@ -261,11 +261,6 @@ var PERIM=[["ombro","Ombro"],["peitoral","Peitoral"],["cintura","Cintura"],["abd
 var MET=[["peso","Peso","kg"],["g","% de gordura","%"],["pm","% de massa magra","%"],["mg","Massa gorda","kg"],["mm","Massa magra","kg"],["D","Soma das dobras","mm"]];
 var ROWS=MET.concat(DOBRAS.map(function(x){return ["d:"+x[0],x[1],"mm"]}),PERIM.map(function(x){return ["p:"+x[0],x[1],"cm"]}));
 var GRAF=[["peso","PESO (KG)"],["g","% DE GORDURA (%)"],["pm","% DE MASSA MAGRA (%)"]];
-var EXEMPLOS=[
-{exemplo:true,data:"2026-09-10",sexo:"m",idade:32,peso:84,altura:178,dobras:{tri:16,sub:20,peit:11,axi:18,sup:19,abd:24,coxa:17},perim:{ombro:118,peitoral:102,cintura:90,abdomen:94,quadril:100,bracoD:34,bracoE:33.5,antD:28,antE:27.5,coxaD:58,coxaE:57.5,panD:37,panE:37}},
-{exemplo:true,data:"2026-10-15",sexo:"m",idade:32,peso:82,altura:178,dobras:{tri:14,sub:18,peit:10,axi:16,sup:17,abd:22,coxa:15},perim:{ombro:117,peitoral:100,cintura:88,abdomen:91,quadril:99,bracoD:34.5,bracoE:34,antD:28,antE:27.5,coxaD:57.5,coxaE:57,panD:36.5,panE:36.5}},
-{exemplo:true,data:"2026-11-20",sexo:"m",idade:32,peso:80,altura:178,dobras:{tri:12,sub:15,peit:8,axi:14,sup:14,abd:18,coxa:13},perim:{ombro:116,peitoral:99,cintura:85,abdomen:87,quadril:98,bracoD:35,bracoE:34.5,antD:28.5,antE:28,coxaD:57,coxaE:56.5,panD:36,panE:36}}
-];
 var SEED=[[["Pão integral com ovo",320],["Café com leite",120]],[["Arroz e feijão",380],["Frango grelhado",220]]];
 var CATS=["Frutas","Vegetais","Fontes de proteína","Grãos e cereais","Leguminosas","Tubérculos","Laticínios","Gorduras e oleaginosas"];
 var TACO=[
@@ -403,7 +398,7 @@ function renderLista(){
       else if(dd<0)seta=' <span class="seta" style="color:#2a0052">▼</span>';
     }
     h+='<div class="linha">'+(modoCmp?'<label class="ck"><input type="checkbox" data-sel="'+o.i+'"></label>':'')+
-      '<details class="aval"><summary>'+esc(dataBR(r.data))+seta+(r.exemplo?' <span class="tag">exemplo</span>':'')+'<span class="res">'+f1(calc(r).g)+'% gordura</span></summary>'+
+      '<details class="aval"><summary>'+esc(dataBR(r.data))+seta+''+'<span class="res">'+f1(calc(r).g)+'% gordura</span></summary>'+
       '<div class="det">'+rel(r)+'<div class="acoes"><button class="btn-sec" data-acao="imp" data-i="'+o.i+'">Imprimir</button></div></div></details></div>';
   });
   el.innerHTML=h;
@@ -675,10 +670,7 @@ function fecharDia(){$("modalDia").hidden=true}
 function renderDiario(){
   var p=carregarPerfil()||{},refs=p.refs||[],hj=hojeISO(),all=lerDia(),i,j;
   if(all===null){
-    all={};all[hj]={};
-    for(i=0;i<Math.min(2,refs.length);i++){
-      all[hj][refs[i]]={itens:SEED[i].map(function(x){return {n:x[0],k:x[1],ex:true}})};
-    }
+    all={};
     gravarDia(all);
   }
   if(!all[hj])all[hj]={};
@@ -696,13 +688,13 @@ function renderDiario(){
     if(itens.length){
       h+='<div class="food-list">';
       for(j=0;j<itens.length;j++){
-        h+='<div class="food"><span>'+esc(itens[j].n)+(itens[j].ex?' <span class="tag">exemplo</span>':'')+'</span><span><b>'+Math.round(itens[j].k)+' kcal</b><button data-acao="food-del" data-ref="'+rn+'" data-idx="'+j+'" aria-label="Remover">×</button></span></div>';
+        h+='<div class="food"><span>'+esc(itens[j].n)+''+'</span><span><b>'+Math.round(itens[j].k)+' kcal</b><button data-acao="food-del" data-ref="'+rn+'" data-idx="'+j+'" aria-label="Remover">×</button></span></div>';
       }
       h+='</div>';
     }
     h+='</div>';
   }
-  if(refs.length) h+='<div class="acoes"><button class="btn-sec btn-claro" data-acao="dia-limpar">Limpar exemplos</button></div><p class="rodape">Dados salvos neste navegador.</p>';
+  if(refs.length) h+='<p class="rodape">Dados salvos neste navegador.</p>';
   $("diarioBox").innerHTML=h;
   renderInicio();
 }
@@ -720,7 +712,7 @@ function importarArq(file){
   fr.readAsText(file);
 }
 
-box.innerHTML='<h2>Medidas</h2><p class="sub">Registre uma avaliação e acompanhe as mudanças ao longo do tempo.</p><div id="destaque"></div><button class="btn-pri" data-acao="abrir">+ Adicionar avaliação</button><button class="btn-sec btn-claro w" data-acao="cmp-toggle">Comparar</button><div id="compBar"></div><h3 class="sec-t">Avaliações salvas</h3><div id="listaAval"></div><div class="acoes"><button class="btn-sec" data-acao="exp">Exportar dados</button><button class="btn-sec" data-acao="imp-dados">Importar dados</button><button class="btn-sec btn-claro" data-acao="limpar">Limpar exemplos</button></div><input type="file" id="arqImp" accept=".json,application/json" hidden><p class="rodape">Dados salvos neste navegador. Use Exportar para guardar uma cópia ou levar para outro aparelho.</p>';
+box.innerHTML='<h2>Medidas</h2><p class="sub">Registre uma avaliação e acompanhe as mudanças ao longo do tempo.</p><div id="destaque"></div><button class="btn-pri" data-acao="abrir">+ Adicionar avaliação</button><button class="btn-sec btn-claro w" data-acao="cmp-toggle">Comparar</button><div id="compBar"></div><h3 class="sec-t">Avaliações salvas</h3><div id="listaAval"></div><div class="acoes"><button class="btn-sec" data-acao="exp">Exportar dados</button><button class="btn-sec" data-acao="imp-dados">Importar dados</button></div><input type="file" id="arqImp" accept=".json,application/json" hidden><p class="rodape">Dados salvos neste navegador. Use Exportar para guardar uma cópia ou levar para outro aparelho.</p>';
 
 var CARDIO=[["Bike","#bc87e8"],["Caminhada","#ffd899"],["Corrida","#ff9e1f"],["HIIT esteira","#2a0052"],["HIIT bike","#ff801f"],["Escada","#5a4a6e"],["Dança","#d9b8f2"]];
 function isoDe(h){return h.getFullYear()+"-"+String(h.getMonth()+1).padStart(2,"0")+"-"+String(h.getDate()).padStart(2,"0")}
@@ -862,17 +854,6 @@ document.addEventListener("click",function(e){
     var nmD=b.getAttribute("data-ref"),idxD=+b.getAttribute("data-idx");
     mudarDia(function(d){if(d[nmD]&&d[nmD].itens)d[nmD].itens.splice(idxD,1);});
   }
-  else if(a==="dia-limpar"){
-    if(confirm("Apagar os exemplos do diário?")){
-      var allL=lerDia()||{};
-      for(var dk in allL){
-        for(var rk in allL[dk]){
-          if(allL[dk][rk]&&allL[dk][rk].itens) allL[dk][rk].itens=allL[dk][rk].itens.filter(function(x){return !x.ex});
-        }
-      }
-      gravarDia(allL);renderDiario();
-    }
-  }
   else if(a==="imp"){imprimirHTML(rel(dados[+b.getAttribute("data-i")]));}
   else if(a==="imp-cmp") imprimirHTML('<div class="rel-top"><div><small>Diário alimentar</small><h3>Comparação de avaliações</h3></div></div>'+cmpHTML(cmpAtual));
   else if(a==="cmp-toggle"){
@@ -912,9 +893,6 @@ document.addEventListener("click",function(e){
     renderInicio();
   }
   else if(a==="imp-dados") $("arqImp").click();
-  else if(a==="limpar"){
-    if(confirm("Apagar os exemplos?")){dados=dados.filter(function(r){return !r.exemplo});gravar();renderLista();}
-  }
 });
 
 var navBotoes=document.querySelectorAll("nav [data-tela]");

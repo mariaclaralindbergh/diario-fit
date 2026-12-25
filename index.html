@@ -256,6 +256,8 @@ nav{position:fixed;left:0;right:0;bottom:0;height:72px;background:var(--roxo);bo
 (function(){
 var $=function(id){return document.getElementById(id)};
 var KEY="diario-alimentar-medidas",PKEY="diario-alimentar-perfil",DIAKEY="diario-alimentar-dia";
+var CHAVEKEY="diario-alimentar-chave",SYNC_URL="/.netlify/functions/diario";
+var SYNC_KEYS=["diario-alimentar-medidas","diario-alimentar-perfil","diario-alimentar-dia","diario-alimentar-favoritos","diario-alimentar-extras","diario-alimentar-ajustes","diario-alimentar-excluidos"];
 var DOBRAS=[["tri","Tricipital"],["sub","Subescapular"],["peit","Peitoral"],["axi","Axilar média"],["sup","Supra-ilíaca"],["abd","Abdominal"],["coxa","Coxa"]];
 var PERIM=[["ombro","Ombro"],["peitoral","Peitoral"],["cintura","Cintura"],["abdomen","Abdômen"],["quadril","Quadril"],["bracoD","Braço direito contraído"],["bracoE","Braço esquerdo contraído"],["antD","Antebraço direito"],["antE","Antebraço esquerdo"],["coxaD","Coxa direita"],["coxaE","Coxa esquerda"],["panD","Panturrilha direita"],["panE","Panturrilha esquerda"]];
 var MET=[["peso","Peso","kg"],["g","% de gordura","%"],["pm","% de massa magra","%"],["mg","Massa gorda","kg"],["mm","Massa magra","kg"],["D","Soma das dobras","mm"]];
@@ -447,13 +449,69 @@ function abrirCmp(sel){
   $("modalCmp").hidden=false;
 }
 function imprimirHTML(html){
-  $("areaImpressao").innerHTML=html;
-  window.print();
+  var antigo=document.getElementById("impFrame");
+  if(antigo)antigo.parentNode.removeChild(antigo);
+  var css=document.querySelector("style").textContent;
+  var fr=document.createElement("iframe");
+  fr.id="impFrame";
+  fr.setAttribute("aria-hidden","true");
+  fr.style.cssText="position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0;border:0";
+  document.body.appendChild(fr);
+  var doc=fr.contentDocument||fr.contentWindow.document;
+  doc.open();
+  doc.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Diário alimentar</title><style>'+css+'</style></head><body><div id="areaImpressao" style="display:block">'+html+'</div></body></html>');
+  doc.close();
+  setTimeout(function(){
+    try{fr.contentWindow.focus();fr.contentWindow.print();}
+    catch(e){$("areaImpressao").innerHTML=html;window.print();}
+  },400);
+}
+function getChave(){try{return localStorage.getItem(CHAVEKEY)||""}catch(e){return ""}}
+function saveChave(c){try{localStorage.setItem(CHAVEKEY,c)}catch(e){}}
+function snapshot(){
+  var o={},i,v;
+  for(i=0;i<SYNC_KEYS.length;i++){
+    try{v=localStorage.getItem(SYNC_KEYS[i]);}catch(e){v=null;}
+    o[SYNC_KEYS[i]]=v;
+  }
+  return o;
+}
+function sincEnviar(){
+  var c=($("sincChave").value||"").trim();
+  if(!c){alert("Informe a chave de sincronização.");return;}
+  saveChave(c);
+  fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","x-chave":c},body:JSON.stringify({acao:"salvar",dados:snapshot()})})
+    .then(function(r){return r.json()})
+    .then(function(j){alert(j.ok?"Dados enviados para a nuvem.":(j.erro||"Não foi possível enviar agora."));})
+    .catch(function(){alert("Não foi possível enviar agora. Tente de novo quando houver internet.");});
+}
+function sincBaixar(){
+  var c=($("sincChave").value||"").trim();
+  if(!c){alert("Informe a chave de sincronização.");return;}
+  if(!confirm("Isto substitui os dados deste aparelho pelos da nuvem. Continuar?"))return;
+  saveChave(c);
+  fetch(SYNC_URL+"?acao=receber",{headers:{"x-chave":c}})
+    .then(function(r){return r.json()})
+    .then(function(j){
+      if(!j.ok){alert(j.erro||"Não foi possível baixar agora.");return;}
+      if(!j.dados){alert("Ainda não há dados na nuvem para esta chave. Use Enviar para a nuvem primeiro.");return;}
+      SYNC_KEYS.forEach(function(k){
+        try{
+          var v=j.dados[k];
+          if(typeof v==="string")localStorage.setItem(k,v);
+          else localStorage.removeItem(k);
+        }catch(e){}
+      });
+      alert("Dados baixados da nuvem.");
+      location.reload();
+    })
+    .catch(function(){alert("Não foi possível baixar agora. Tente de novo quando houver internet.");});
 }
 function renderPerfil(){
   var p=carregarPerfil()||{};
   refsAtual=(p.refs||[]).slice();
-  perfilBox.innerHTML='<h2>Perfil</h2><h3 class="sec-t">Perfil nutricional</h3><div class="grade">'+campo("pfCal","Kcal meta","kcal",p.cal)+campo("pfProt","Proteína","g",p.prot)+campo("pfCarb","Carboidrato","g",p.carb)+campo("pfGord","Gordura","g",p.gord)+'<label class="campo"><span>Refeições do dia</span><button type="button" class="seletor" id="pfRefTxt" data-acao="ref-abrir">'+esc(refsTexto(refsAtual))+'</button></label></div><h3 class="sec-t">Hidratação</h3><div class="grade">'+campo("pfAgua","Meta de água","ml/dia",p.agua)+'</div><h3 class="sec-t">Cardio</h3><div class="grade">'+campo("pfCardio","Cardio semanal","min/semana",p.cardio)+'</div><button class="btn-pri" data-acao="pf-salvar">Salvar</button>';
+  perfilBox.innerHTML='<h2>Perfil</h2><h3 class="sec-t">Perfil nutricional</h3><div class="grade">'+campo("pfCal","Kcal meta","kcal",p.cal)+campo("pfProt","Proteína","g",p.prot)+campo("pfCarb","Carboidrato","g",p.carb)+campo("pfGord","Gordura","g",p.gord)+'<label class="campo"><span>Refeições do dia</span><button type="button" class="seletor" id="pfRefTxt" data-acao="ref-abrir">'+esc(refsTexto(refsAtual))+'</button></label></div><h3 class="sec-t">Hidratação</h3><div class="grade">'+campo("pfAgua","Meta de água","ml/dia",p.agua)+'</div><h3 class="sec-t">Cardio</h3><div class="grade">'+campo("pfCardio","Cardio semanal","min/semana",p.cardio)+'</div><button class="btn-pri" data-acao="pf-salvar">Salvar</button>'+
+  '<h3 class="sec-t">Sincronização</h3><p class="rodape">Use a mesma chave em todos os aparelhos. Quem tiver a chave acessa os dados, então guarde-a como uma senha. Em cada aparelho, toque em Enviar depois de usar, e em Baixar antes de começar a usar.</p><div class="grade"><label class="campo"><span>Chave de sincronização</span><input type="password" id="sincChave" value="'+esc(getChave())+'" autocomplete="off"></label></div><div class="acoes"><button class="btn-sec" data-acao="sinc-enviar">Enviar para a nuvem</button><button class="btn-sec btn-claro" data-acao="sinc-baixar">Baixar da nuvem</button></div>';
 }
 function pfSalvar(){
   var v={cal:lerNum("pfCal"),prot:lerNum("pfProt"),carb:lerNum("pfCarb"),gord:lerNum("pfGord"),agua:lerNum("pfAgua"),cardio:lerNum("pfCardio"),refs:refsAtual.slice()};
@@ -669,10 +727,7 @@ function abrirTaco(idx){
 function fecharDia(){$("modalDia").hidden=true}
 function renderDiario(){
   var p=carregarPerfil()||{},refs=p.refs||[],hj=hojeISO(),all=lerDia(),i,j;
-  if(all===null){
-    all={};
-    gravarDia(all);
-  }
+  if(all===null){all={};gravarDia(all);}
   if(!all[hj])all[hj]={};
   var dia=all[hj];
   var h='<h2>Diário</h2><p class="sub">Hoje, '+esc(dataBR(hj))+(p.cal?' · meta de '+esc(p.cal)+' kcal':'')+'</p>';
@@ -687,9 +742,7 @@ function renderDiario(){
     else h+='<p class="txt-cons">Você consumiu <b>'+Math.round(cons)+' kcal</b>. Toque no retângulo lilás para definir a meta desta refeição.</p>';
     if(itens.length){
       h+='<div class="food-list">';
-      for(j=0;j<itens.length;j++){
-        h+='<div class="food"><span>'+esc(itens[j].n)+''+'</span><span><b>'+Math.round(itens[j].k)+' kcal</b><button data-acao="food-del" data-ref="'+rn+'" data-idx="'+j+'" aria-label="Remover">×</button></span></div>';
-      }
+      for(j=0;j<itens.length;j++) h+='<div class="food"><span>'+esc(itens[j].n)+'</span><span><b>'+Math.round(itens[j].k)+' kcal</b><button data-acao="food-del" data-ref="'+rn+'" data-idx="'+j+'" aria-label="Remover">×</button></span></div>';
       h+='</div>';
     }
     h+='</div>';
@@ -711,9 +764,7 @@ function importarArq(file){
   };
   fr.readAsText(file);
 }
-
 box.innerHTML='<h2>Medidas</h2><p class="sub">Registre uma avaliação e acompanhe as mudanças ao longo do tempo.</p><div id="destaque"></div><button class="btn-pri" data-acao="abrir">+ Adicionar avaliação</button><button class="btn-sec btn-claro w" data-acao="cmp-toggle">Comparar</button><div id="compBar"></div><h3 class="sec-t">Avaliações salvas</h3><div id="listaAval"></div><div class="acoes"><button class="btn-sec" data-acao="exp">Exportar dados</button><button class="btn-sec" data-acao="imp-dados">Importar dados</button></div><input type="file" id="arqImp" accept=".json,application/json" hidden><p class="rodape">Dados salvos neste navegador. Use Exportar para guardar uma cópia ou levar para outro aparelho.</p>';
-
 var CARDIO=[["Bike","#bc87e8"],["Caminhada","#ffd899"],["Corrida","#ff9e1f"],["HIIT esteira","#2a0052"],["HIIT bike","#ff801f"],["Escada","#5a4a6e"],["Dança","#d9b8f2"]];
 function isoDe(h){return h.getFullYear()+"-"+String(h.getMonth()+1).padStart(2,"0")+"-"+String(h.getDate()).padStart(2,"0")}
 function dataCurta(iso){var p=iso.split("-");return p[2]+"/"+p[1]+"/"+p[0].slice(2)}
@@ -742,7 +793,8 @@ function renderInicio(){
   h+='</div>';
   var pa=ma>0?Math.min(agua/ma*100,100):0;
   h+='<div class="card"><h2>Hidratação</h2><p class="txt-cons"><b>'+Math.round(agua)+' ml</b>'+(ma>0?' de '+Math.round(ma)+' ml':' (defina a meta em Perfil)')+'</p><div class="hbar"><div class="hbar-fill" style="width:'+pa.toFixed(1)+'%"></div></div><div class="acoes"><button class="btn-sec" data-acao="agua" data-v="-100">-100 ml</button><button class="btn-sec" data-acao="agua" data-v="100">+100 ml</button></div></div>';
-  var sem={},tot=0,n,dt,dy,c,mx=0,pdv=hj.split("-"),bas=new Date(+pdv[0],+pdv[1]-1,+pdv[2]),ini=new Date(bas),fimS;ini.setDate(bas.getDate()-((bas.getDay()+6)%7));fimS=new Date(ini);fimS.setDate(ini.getDate()+6);
+  var sem={},tot=0,n,dt,dy,c,pdv=hj.split("-"),bas=new Date(+pdv[0],+pdv[1]-1,+pdv[2]),ini=new Date(bas),fimS;
+  ini.setDate(bas.getDate()-((bas.getDay()+6)%7));fimS=new Date(ini);fimS.setDate(ini.getDate()+6);
   for(n=0;n<7;n++){
     dt=new Date(ini);dt.setDate(ini.getDate()+n);dy=all[isoDe(dt)];
     if(dy&&dy.cardio){
@@ -772,7 +824,6 @@ renderLista();
 
 document.addEventListener("change",function(e){
   if(e.target&&e.target.id==="arqImp"&&e.target.files[0]) importarArq(e.target.files[0]);
-  if(e.target&&e.target.id==="dataVistaInp"){var vvd=e.target.value;dataVista=(!vvd||vvd>=hojeISO())?null:vvd;renderInicio();}
 });
 
 document.addEventListener("click",function(e){
@@ -788,6 +839,8 @@ document.addEventListener("click",function(e){
   else if(a==="ref-ok") confirmarRef();
   else if(a==="salvar") salvarAval();
   else if(a==="pf-salvar") pfSalvar();
+  else if(a==="sinc-enviar") sincEnviar();
+  else if(a==="sinc-baixar") sincBaixar();
   else if(a==="kcal-edit"){
     var nmK=b.getAttribute("data-ref");
     var allK=lerDia()||{},entK=((allK[hojeISO()]||{})[nmK])||{};
@@ -799,17 +852,6 @@ document.addEventListener("click",function(e){
     if(vK==null||vK<0){alert("Informe um valor de kcal.");return;}
     var nmS=b.getAttribute("data-ref");
     mudarDia(function(d){d[nmS]=d[nmS]||{itens:[]};d[nmS].meta=vK;});
-    fecharDia();
-  }
-  else if(a==="food-add"){
-    var nmA=b.getAttribute("data-ref");
-    abrirDia("Adicionar alimento",'<div style="display:grid;gap:12px"><label class="campo"><span>Alimento</span><input type="text" id="dNome" placeholder="Ex.: Banana"></label><label class="campo"><span>Kcal</span><input type="number" inputmode="numeric" min="0" step="1" id="dKcalAl"></label><button class="btn-pri" data-acao="food-save" data-ref="'+esc(nmA)+'">Adicionar</button></div>');
-  }
-  else if(a==="food-save"){
-    var nomeA=$("dNome").value.trim(),kA=lerNum("dKcalAl");
-    if(!nomeA||kA==null||kA<0){alert("Informe o alimento e as kcal.");return;}
-    var nmF=$("dRef")?$("dRef").value:b.getAttribute("data-ref");
-    mudarDia(function(d){d[nmF]=d[nmF]||{itens:[]};d[nmF].itens.push({n:nomeA,k:kA});});
     fecharDia();
   }
   else if(a==="fav"){var fi=TACO[+b.getAttribute("data-idx")][0],fv=lerFav(),fp=fv.indexOf(fi);if(fp>=0)fv.splice(fp,1);else fv.push(fi);gravarFav(fv);listaTaco();}
@@ -843,12 +885,6 @@ document.addEventListener("click",function(e){
     var nmT=$("dRef").value,rot=tT[0]+" ("+String(qT)+" "+(tT[6]==="un"?"un":uT)+")";
     mudarDia(function(d){d[nmT]=d[nmT]||{itens:[]};d[nmT].itens.push({n:rot,k:Math.round(tT[2]*fT),p:tT[3]*fT,c:tT[4]*fT,g:tT[5]*fT});});
     fecharSel();fecharDia();
-  }
-  else if(a==="taco-add-old"){
-    var tT=TACO[+b.getAttribute("data-idx")],grT=lerNum("dGr"),nmT=$("dRef").value;
-    if(grT==null||grT<=0){alert("Informe a quantidade em gramas.");return;}
-    mudarDia(function(d){d[nmT]=d[nmT]||{itens:[]};d[nmT].itens.push({n:tT[0]+" ("+Math.round(grT)+" g)",k:Math.round(tT[2]*grT/100),p:tT[3]*grT/100,c:tT[4]*grT/100,g:tT[5]*grT/100});});
-    fecharDia();
   }
   else if(a==="food-del"){
     var nmD=b.getAttribute("data-ref"),idxD=+b.getAttribute("data-idx");

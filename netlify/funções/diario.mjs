@@ -56,10 +56,9 @@ export default async function handler(req) {
       return response({ ok: false, erro: "Dados inválidos" }, 400);
     }
 
-    for (const chave of Object.keys(dados)) {
-      if (dados[chave] !== null && typeof dados[chave] !== "string") {
-        return response({ ok: false, erro: "Formato de dados inválido" }, 400);
-      }
+    const tamanho = JSON.stringify(dados).length;
+    if (tamanho > 5000000) {
+      return response({ ok: false, erro: "Dados grandes demais para sincronizar" }, 413);
     }
 
     const atualizadoEm = new Date().toISOString();

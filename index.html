@@ -90,7 +90,7 @@ nav{position:fixed;left:0;right:0;bottom:0;height:72px;background:var(--roxo);bo
 .tab-cmp th,.tab-cmp td{text-align:left;padding:7px 5px;border-bottom:1px dashed #e6e0ee;white-space:nowrap}
 .tab-cmp th{color:var(--cinza);font-size:12px}
 .circ-kcal{width:140px;height:140px;border-radius:50%;border:8px solid #e6e0ee;display:flex;align-items:center;justify-content:center;margin:0 auto;position:relative}
-.circ-kcal::after{content:'';position:absolute;inset:-8px;border-radius:50%;border:8px solid var(--laranja);border-left-color:transparent;transform:rotate(-45deg)}
+  .circ-kcal::after{content:'';position:absolute;inset:-8px;border-radius:50%;border:8px solid var(--laranja);border-left-color:transparent;transform:rotate(-45deg)}
 .macro-bar{height:10px;background:#e6e0ee;border-radius:5px;overflow:hidden;margin:6px 0 12px}
 .macro-fill{height:100%;background:var(--laranja)}
 .taco-list{display:grid;gap:8px;max-height:46vh;overflow-y:auto}
@@ -256,8 +256,14 @@ nav{position:fixed;left:0;right:0;bottom:0;height:72px;background:var(--roxo);bo
 (function(){
 var $=function(id){return document.getElementById(id)};
 var KEY="diario-alimentar-medidas",PKEY="diario-alimentar-perfil",DIAKEY="diario-alimentar-dia";
-var CHAVEKEY="diario-alimentar-chave",SYNC_URL="/.netlify/functions/diario";
+var CHAVEKEY="diario-alimentar-chave",SYNC_URL="/.netlify/functions/diario",SINC_TS="diario-alimentar-sync-ts";
 var SYNC_KEYS=["diario-alimentar-medidas","diario-alimentar-perfil","diario-alimentar-dia","diario-alimentar-favoritos","diario-alimentar-extras","diario-alimentar-ajustes","diario-alimentar-excluidos"];
+var aplicandoRemoto=false,timerSinc=null;
+var _setItem=Storage.prototype.setItem;
+Storage.prototype.setItem=function(k,v){
+  _setItem.call(this,k,v);
+  if(this===localStorage&&SYNC_KEYS.indexOf(k)>=0&&!aplicandoRemoto&&getChave())agendarEnvio();
+};
 var DOBRAS=[["tri","Tricipital"],["sub","Subescapular"],["peit","Peitoral"],["axi","Axilar média"],["sup","Supra-ilíaca"],["abd","Abdominal"],["coxa","Coxa"]];
 var PERIM=[["ombro","Ombro"],["peitoral","Peitoral"],["cintura","Cintura"],["abdomen","Abdômen"],["quadril","Quadril"],["bracoD","Braço direito contraído"],["bracoE","Braço esquerdo contraído"],["antD","Antebraço direito"],["antE","Antebraço esquerdo"],["coxaD","Coxa direita"],["coxaE","Coxa esquerda"],["panD","Panturrilha direita"],["panE","Panturrilha esquerda"]];
 var MET=[["peso","Peso","kg"],["g","% de gordura","%"],["pm","% de massa magra","%"],["mg","Massa gorda","kg"],["mm","Massa magra","kg"],["D","Soma das dobras","mm"]];
@@ -476,42 +482,72 @@ function snapshot(){
   }
   return o;
 }
-function sincEnviar(){
-  var c=($("sincChave").value||"").trim();
-  if(!c){alert("Informe a chave de sincronização.");return;}
-  saveChave(c);
+function setSyncStatus(t){var el=$("sincStatus");if(el)el.textContent=t;}
+function agendarEnvio(){clearTimeout(timerSinc);timerSinc=setTimeout(function(){timerSinc=null;enviarAuto();},1500);}
+function enviarAuto(){
+  var c=getChave();
+  if(!c)return;
   fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","x-chave":c},body:JSON.stringify({acao:"salvar",dados:snapshot()})})
     .then(function(r){return r.json()})
-    .then(function(j){alert(j.ok?"Dados enviados para a nuvem.":(j.erro||"Não foi possível enviar agora."));})
-    .catch(function(){alert("Não foi possível enviar agora. Tente de novo quando houver internet.");});
+    .then(function(j){
+      if(!j.ok)throw 0;
+      try{localStorage.setItem(SINC_TS,j.atualizadoEm)}catch(e){}
+      setSyncStatus("Sincronizado automaticamente.");
+    })
+    .catch(function(){setSyncStatus("Não foi possível sincronizar agora. Os dados ficam salvos neste aparelho.");});
 }
-function sincBaixar(){
-  var c=($("sincChave").value||"").trim();
-  if(!c){alert("Informe a chave de sincronização.");return;}
-  if(!confirm("Isto substitui os dados deste aparelho pelos da nuvem. Continuar?"))return;
-  saveChave(c);
+function baixarAuto(depois){
+  var c=getChave();
+  if(!c){depois();return;}
   fetch(SYNC_URL+"?acao=receber",{headers:{"x-chave":c}})
     .then(function(r){return r.json()})
     .then(function(j){
-      if(!j.ok){alert(j.erro||"Não foi possível baixar agora.");return;}
-      if(!j.dados){alert("Ainda não há dados na nuvem para esta chave. Use Enviar para a nuvem primeiro.");return;}
-      SYNC_KEYS.forEach(function(k){
-        try{
-          var v=j.dados[k];
-          if(typeof v==="string")localStorage.setItem(k,v);
-          else localStorage.removeItem(k);
-        }catch(e){}
-      });
-      alert("Dados baixados da nuvem.");
-      location.reload();
+      if(!j.ok||!j.dados||!j.atualizadoEm){depois();return;}
+      var local=null;
+      try{local=localStorage.getItem(SINC_TS)}catch(e){}
+      if(!local||j.atualizadoEm>local){
+        aplicandoRemoto=true;
+        SYNC_KEYS.forEach(function(k){
+          try{
+            var v=j.dados[k];
+            if(typeof v==="string")localStorage.setItem(k,v);
+            else localStorage.removeItem(k);
+          }catch(e){}
+        });
+        try{localStorage.setItem(SINC_TS,j.atualizadoEm)}catch(e){}
+        aplicandoRemoto=false;
+        location.reload();
+        return;
+      }
+      depois();
     })
-    .catch(function(){alert("Não foi possível baixar agora. Tente de novo quando houver internet.");});
+    .catch(function(){depois();});
+}
+function atualizarTelas(){
+  renderDiario();
+  renderLista();
+  if(!perfilBox.hidden)renderPerfil();
+}
+function sincAtivar(){
+  var c=($("sincChave").value||"").trim();
+  if(!c){alert("Informe a chave de sincronização.");return;}
+  saveChave(c);
+  baixarAuto(function(){
+    atualizarTelas();
+    enviarAuto();
+  });
+}
+function sincTrocar(){
+  try{localStorage.removeItem(CHAVEKEY)}catch(e){}
+  renderPerfil();
 }
 function renderPerfil(){
-  var p=carregarPerfil()||{};
+  var p=carregarPerfil()||{},c=getChave();
   refsAtual=(p.refs||[]).slice();
-  perfilBox.innerHTML='<h2>Perfil</h2><h3 class="sec-t">Perfil nutricional</h3><div class="grade">'+campo("pfCal","Kcal meta","kcal",p.cal)+campo("pfProt","Proteína","g",p.prot)+campo("pfCarb","Carboidrato","g",p.carb)+campo("pfGord","Gordura","g",p.gord)+'<label class="campo"><span>Refeições do dia</span><button type="button" class="seletor" id="pfRefTxt" data-acao="ref-abrir">'+esc(refsTexto(refsAtual))+'</button></label></div><h3 class="sec-t">Hidratação</h3><div class="grade">'+campo("pfAgua","Meta de água","ml/dia",p.agua)+'</div><h3 class="sec-t">Cardio</h3><div class="grade">'+campo("pfCardio","Cardio semanal","min/semana",p.cardio)+'</div><button class="btn-pri" data-acao="pf-salvar">Salvar</button>'+
-  '<h3 class="sec-t">Sincronização</h3><p class="rodape">Use a mesma chave em todos os aparelhos. Quem tiver a chave acessa os dados, então guarde-a como uma senha. Em cada aparelho, toque em Enviar depois de usar, e em Baixar antes de começar a usar.</p><div class="grade"><label class="campo"><span>Chave de sincronização</span><input type="password" id="sincChave" value="'+esc(getChave())+'" autocomplete="off"></label></div><div class="acoes"><button class="btn-sec" data-acao="sinc-enviar">Enviar para a nuvem</button><button class="btn-sec btn-claro" data-acao="sinc-baixar">Baixar da nuvem</button></div>';
+  var sincBloco=c
+    ? '<h3 class="sec-t">Sincronização</h3><p class="rodape">Sincronização automática ativa neste aparelho. Os dados são enviados a cada alteração e baixados ao abrir o Diário.</p><p class="rodape" id="sincStatus">Sincronizado automaticamente.</p><div class="acoes"><button class="btn-sec btn-claro" data-acao="sinc-trocar">Trocar chave</button></div>'
+    : '<h3 class="sec-t">Sincronização</h3><p class="rodape">Digite a chave uma única vez. Ela fica guardada neste aparelho e a sincronização passa a ser automática. Use a mesma chave em todos os aparelhos.</p><div class="grade"><label class="campo"><span>Chave de sincronização</span><input type="password" id="sincChave" autocomplete="off"></label></div><div class="acoes"><button class="btn-sec" data-acao="sinc-ativar">Ativar sincronização</button></div><p class="rodape" id="sincStatus"></p>';
+  perfilBox.innerHTML='<h2>Perfil</h2><h3 class="sec-t">Perfil nutricional</h3><div class="grade">'+campo("pfCal","Kcal meta","kcal",p.cal)+campo("pfProt","Proteína","g",p.prot)+campo("pfCarb","Carboidrato","g",p.carb)+campo("pfGord","Gordura","g",p.gord)+'<label class="campo"><span>Refeições do dia</span><button type="button" class="seletor" id="pfRefTxt" data-acao="ref-abrir">'+esc(refsTexto(refsAtual))+'</button></label></div><h3 class="sec-t">Hidratação</h3><div class="grade">'+campo("pfAgua","Meta de água","ml/dia",p.agua)+'</div><h3 class="sec-t">Cardio</h3><div class="grade">'+campo("pfCardio","Cardio semanal","min/semana",p.cardio)+'</div><button class="btn-pri" data-acao="pf-salvar">Salvar</button>'+sincBloco;
 }
 function pfSalvar(){
   var v={cal:lerNum("pfCal"),prot:lerNum("pfProt"),carb:lerNum("pfCarb"),gord:lerNum("pfGord"),agua:lerNum("pfAgua"),cardio:lerNum("pfCardio"),refs:refsAtual.slice()};
@@ -839,8 +875,8 @@ document.addEventListener("click",function(e){
   else if(a==="ref-ok") confirmarRef();
   else if(a==="salvar") salvarAval();
   else if(a==="pf-salvar") pfSalvar();
-  else if(a==="sinc-enviar") sincEnviar();
-  else if(a==="sinc-baixar") sincBaixar();
+  else if(a==="sinc-ativar") sincAtivar();
+  else if(a==="sinc-trocar") sincTrocar();
   else if(a==="kcal-edit"){
     var nmK=b.getAttribute("data-ref");
     var allK=lerDia()||{},entK=((allK[hojeISO()]||{})[nmK])||{};
@@ -852,7 +888,7 @@ document.addEventListener("click",function(e){
     if(vK==null||vK<0){alert("Informe um valor de kcal.");return;}
     var nmS=b.getAttribute("data-ref");
     mudarDia(function(d){d[nmS]=d[nmS]||{itens:[]};d[nmS].meta=vK;});
-    fecharDia();
+fecharDia();
   }
   else if(a==="fav"){var fi=TACO[+b.getAttribute("data-idx")][0],fv=lerFav(),fp=fv.indexOf(fi);if(fp>=0)fv.splice(fp,1);else fv.push(fi);gravarFav(fv);listaTaco();}
   else if(a==="taco-abre") abrirTaco(+b.getAttribute("data-idx"));
@@ -944,6 +980,13 @@ for(var i=0;i<navBotoes.length;i++){
     if(t==="perfil") renderPerfil();
     if(t==="diario") renderDiario();
     if(t==="inicio") renderInicio();
+  });
+}
+
+if(getChave()){
+  baixarAuto(function(){
+    atualizarTelas();
+    enviarAuto();
   });
 }
 })();

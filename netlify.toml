@@ -1,0 +1,4 @@
+[[redirects]]
+  from = "/api/diario"
+  to = "/.netlify/functions/diario"
+  status = 200

@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Diário">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Diário alimentar</title>
 <style>
 :root{--roxo:#2a0052;--lilas:#bc87e8;--creme:#ffd899;--laranja:#ff9e1f;--laranja2:#ff801f;--fundo:#F5F4F2;--cinza:#5a4a6e}
@@ -797,7 +800,7 @@ function abrirTaco(idx){
     '<input type="hidden" id="dIdx" value="'+idx+'"><input type="hidden" id="dUn" value="'+(porU?"un":"g")+'">'+
     (porU?'':'<div class="campo" style="margin-top:14px"><span>Unidade</span><div class="unid"><button type="button" class="on" data-acao="un-set" data-un="g">g</button><button type="button" data-acao="un-set" data-un="ml">ml</button><button type="button" data-acao="un-set" data-un="un">un</button></div></div>')+
     '<label class="campo" style="margin-top:12px"><span>'+(porU?'Quantidade (unidades)':'Quantidade')+'</span><input type="number" inputmode="decimal" min="0" step="1" id="dQtd" value="'+(porU?1:100)+'"></label>'+
-    '<div id="dPesoW" hidden><label class="campo" style="margin-top:12px"><span>Peso de 1 unidade (g)</span><input type="number" inputmode="decimal" min="0" step="1" id="dPesoUn" placeholder="Ex.: 50"></label></div>'+
+    '<div id="dPesoW" hidden><label class="campo"><span>Peso de 1 unidade (g)</span><input type="number" inputmode="decimal" min="0" step="1" id="dPesoUn" placeholder="Ex.: 50"></label></div>'+
     '<p class="txt-cons" id="dPrev" style="margin-top:12px"></p>'+
     '<p class="rodape">'+(porU?'':'Para líquidos, 1 ml é tratado como 1 g.')+'</p>'+
     '<button class="btn-pri" data-acao="taco-add" data-idx="'+idx+'">Adicionar à refeição</button>';
@@ -934,7 +937,7 @@ document.addEventListener("click",function(e){
     if(vK==null||vK<0){alert("Informe um valor de kcal.");return;}
     var nmS=b.getAttribute("data-ref");
     mudarDia(function(d){d[nmS]=d[nmS]||{itens:[]};d[nmS].meta=vK;});
-fecharDia();
+    fecharDia();
   }
   else if(a==="fav"){var fi=TACO[+b.getAttribute("data-idx")][0],fv=lerFav(),fp=fv.indexOf(fi);if(fp>=0)fv.splice(fp,1);else fv.push(fi);gravarFav(fv);listaTaco();}
   else if(a==="taco-abre") abrirTaco(+b.getAttribute("data-idx"));
